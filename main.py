@@ -1,6 +1,7 @@
 import sys
 import os
 import random
+import json
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QHBoxLayout, QPushButton, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QTextEdit, QComboBox,
@@ -19,6 +20,113 @@ def get_base_path():
     else:
         # 如果是脚本，使用脚本所在目录
         return os.path.dirname(os.path.abspath(__file__))
+
+
+class AppSettings:
+    """应用程序设置管理类"""
+
+    def __init__(self):
+        # 配置文件路径
+        self.config_file = os.path.join(get_base_path(), "config.json")
+
+        # 默认设置
+        self.nav_font_size = 20  # 导航栏、按钮、提示文字等
+        self.detail_font_size = 20  # 列表、详情等
+        self.tts_rate = 150  # 默认语速
+        self.tts_volume = 0.8  # 默认音量
+        self.tts_voice_id = None  # 默认语音ID
+
+        # 加载保存的设置
+        self.load_settings()
+
+    def load_settings(self):
+        """从配置文件加载设置"""
+        try:
+            if os.path.exists(self.config_file):
+                with open(self.config_file, 'r', encoding='utf-8') as f:
+                    config = json.load(f)
+
+                # 加载字体设置
+                if 'nav_font_size' in config:
+                    self.nav_font_size = config['nav_font_size']
+                if 'detail_font_size' in config:
+                    self.detail_font_size = config['detail_font_size']
+
+                # 加载TTS设置
+                if 'tts_rate' in config:
+                    self.tts_rate = config['tts_rate']
+                if 'tts_volume' in config:
+                    self.tts_volume = config['tts_volume']
+                if 'tts_voice_id' in config:
+                    self.tts_voice_id = config['tts_voice_id']
+
+                print(f"成功加载配置文件: {self.config_file}")
+            else:
+                print("配置文件不存在，使用默认设置")
+        except Exception as e:
+            print(f"加载配置文件出错: {e}")
+
+    def save_settings(self):
+        """保存设置到配置文件"""
+        try:
+            config = {
+                'nav_font_size': self.nav_font_size,
+                'detail_font_size': self.detail_font_size,
+                'tts_rate': self.tts_rate,
+                'tts_volume': self.tts_volume,
+                'tts_voice_id': self.tts_voice_id
+            }
+
+            with open(self.config_file, 'w', encoding='utf-8') as f:
+                json.dump(config, f, indent=4, ensure_ascii=False)
+
+            print(f"成功保存设置到: {self.config_file}")
+            return True
+        except Exception as e:
+            print(f"保存设置出错: {e}")
+            return False
+
+    def apply_theme(self):
+        """应用主题设置"""
+        stylesheet = f"""
+            QPushButton {{
+                font-size: {self.nav_font_size}px;
+            }}
+            QLineEdit, QTextEdit, QComboBox {{
+                font-size: {self.nav_font_size}px;
+            }}
+            QListWidget {{
+                font-size: {self.detail_font_size}px;
+            }}
+        """
+        QApplication.instance().setStyleSheet(stylesheet)
+
+    def update_all_fonts(self, main_window):
+        """更新所有页面的字体"""
+        # 更新搜索页面
+        if hasattr(main_window, 'search_page'):
+            main_window.search_page.update_fonts(self)
+
+        # 更新列表页面
+        if hasattr(main_window, 'list_page'):
+            main_window.list_page.update_fonts(self)
+
+        # 更新学习页面
+        if hasattr(main_window, 'study_page'):
+            main_window.study_page.update_fonts(self)
+
+        # 更新添加页面
+        if hasattr(main_window, 'add_page'):
+            main_window.add_page.update_fonts(self)
+
+        # 更新设置页面
+        if hasattr(main_window, 'settings_page'):
+            main_window.settings_page.update_fonts(self)
+
+        # 更新帮助页面
+        if hasattr(main_window, 'help_page'):
+            main_window.help_page.update_fonts(self)
+
 
 class WordManager:
     """单词管理核心类"""
@@ -107,11 +215,21 @@ class WordManager:
 class TTSManager:
     """语音合成管理器"""
 
-    def __init__(self):
+    def __init__(self, app_settings):
         self.engine = pyttsx3.init()
-        self.rate = 150  # 默认语速
-        self.volume = 0.8  # 默认音量
+        self.app_settings = app_settings
+
+        # 使用保存的设置
+        self.rate = app_settings.tts_rate
+        self.volume = app_settings.tts_volume
         self.update_voice_settings()
+
+        # 设置语音
+        if app_settings.tts_voice_id:
+            try:
+                self.engine.setProperty('voice', app_settings.tts_voice_id)
+            except Exception as e:
+                print(f"设置语音出错: {e}")
 
     def update_voice_settings(self):
         """更新语音设置"""
@@ -122,11 +240,17 @@ class TTSManager:
         """设置语速"""
         self.rate = rate
         self.update_voice_settings()
+        # 保存设置
+        self.app_settings.tts_rate = rate
+        self.app_settings.save_settings()
 
     def set_volume(self, volume):
         """设置音量"""
         self.volume = volume
         self.update_voice_settings()
+        # 保存设置
+        self.app_settings.tts_volume = volume
+        self.app_settings.save_settings()
 
     def speak(self, text):
         """朗读文本"""
@@ -141,6 +265,9 @@ class TTSManager:
     def set_voice(self, voice_id):
         """设置语音"""
         self.engine.setProperty('voice', voice_id)
+        # 保存设置
+        self.app_settings.tts_voice_id = voice_id
+        self.app_settings.save_settings()
 
     def get_current_settings(self):
         """获取当前设置"""
@@ -152,10 +279,11 @@ class TTSManager:
 
 
 class SearchPage(QWidget):
-    def __init__(self, word_manager, tts_manager):
+    def __init__(self, word_manager, tts_manager, app_settings):
         super().__init__()
         self.word_manager = word_manager
         self.tts_manager = tts_manager
+        self.app_settings = app_settings
         self.init_ui()
 
     def init_ui(self):
@@ -166,13 +294,11 @@ class SearchPage(QWidget):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("输入英文或中文进行搜索...")
         self.search_input.textChanged.connect(self.on_search_text_changed)
-        self.search_input.setMinimumHeight(40)  # 增加高度
-        self.search_input.setFont(QFont("Arial", 12))
+        self.search_input.setMinimumHeight(40)
 
         search_btn = QPushButton("搜索")
         search_btn.clicked.connect(self.search_words)
-        search_btn.setMinimumHeight(40)  # 增加高度
-        search_btn.setFont(QFont("Arial", 12))
+        search_btn.setMinimumHeight(40)
 
         search_layout.addWidget(self.search_input)
         search_layout.addWidget(search_btn)
@@ -183,14 +309,12 @@ class SearchPage(QWidget):
         # 左侧列表
         self.word_list = QListWidget()
         self.word_list.itemClicked.connect(self.on_word_selected)
-        self.word_list.setMaximumWidth(250)
+        self.word_list.setMaximumWidth(300)
 
         # 右侧详情
         detail_layout = QVBoxLayout()
         self.word_label = QLabel("选择单词查看详情")
-        self.word_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #333;")
         self.meaning_label = QLabel("")
-        self.meaning_label.setStyleSheet("font-size: 16px; color: #666;")
         self.meaning_label.setWordWrap(True)
 
         speak_btn = QPushButton("🔊 朗读单词")
@@ -211,6 +335,15 @@ class SearchPage(QWidget):
 
         self.setLayout(layout)
         self.current_word = ""
+
+        # 初始应用字体
+        self.update_fonts(self.app_settings)
+
+    def update_fonts(self, app_settings):
+        """更新字体大小"""
+        # 详情区域使用detail_font_size
+        self.word_label.setStyleSheet(f"font-size: {app_settings.detail_font_size}px; font-weight: bold;")
+        self.meaning_label.setStyleSheet(f"font-size: {app_settings.detail_font_size}px;")
 
     def on_search_text_changed(self):
         """实时搜索"""
@@ -242,10 +375,11 @@ class SearchPage(QWidget):
 
 
 class ListPage(QWidget):
-    def __init__(self, word_manager, tts_manager):
+    def __init__(self, word_manager, tts_manager, app_settings):
         super().__init__()
         self.word_manager = word_manager
         self.tts_manager = tts_manager
+        self.app_settings = app_settings
         self.init_ui()
 
     def init_ui(self):
@@ -254,6 +388,8 @@ class ListPage(QWidget):
         # 控制栏
         control_layout = QHBoxLayout()
 
+        self.display_mode_label = QLabel("显示模式:")
+
         self.display_combo = QComboBox()
         self.display_combo.addItems(["显示英文和中文", "只显示英文", "只显示中文"])
         self.display_combo.currentTextChanged.connect(self.refresh_list)
@@ -261,7 +397,7 @@ class ListPage(QWidget):
         refresh_btn = QPushButton("刷新列表")
         refresh_btn.clicked.connect(self.refresh_list)
 
-        control_layout.addWidget(QLabel("显示模式:"))
+        control_layout.addWidget(self.display_mode_label)
         control_layout.addWidget(self.display_combo)
         control_layout.addStretch()
         control_layout.addWidget(refresh_btn)
@@ -273,9 +409,7 @@ class ListPage(QWidget):
         # 详情区域
         detail_layout = QVBoxLayout()
         self.word_label = QLabel("点击单词查看详情")
-        self.word_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #333;")
         self.meaning_label = QLabel("")
-        self.meaning_label.setStyleSheet("font-size: 16px; color: #666;")
         self.meaning_label.setWordWrap(True)
 
         speak_btn = QPushButton("🔊 朗读单词")
@@ -301,6 +435,18 @@ class ListPage(QWidget):
 
         # 初始加载列表
         self.refresh_list()
+
+        # 初始应用字体
+        self.update_fonts(self.app_settings)
+
+    def update_fonts(self, app_settings):
+        """更新字体大小"""
+        # 提示文字使用nav_font_size
+        self.display_mode_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+
+        # 详情区域使用detail_font_size
+        self.word_label.setStyleSheet(f"font-size: {app_settings.detail_font_size}px; font-weight: bold;")
+        self.meaning_label.setStyleSheet(f"font-size: {app_settings.detail_font_size}px;")
 
     def refresh_list(self):
         """刷新单词列表"""
@@ -344,10 +490,11 @@ class ListPage(QWidget):
 
 
 class StudyPage(QWidget):
-    def __init__(self, word_manager, tts_manager):
+    def __init__(self, word_manager, tts_manager, app_settings):
         super().__init__()
         self.word_manager = word_manager
         self.tts_manager = tts_manager
+        self.app_settings = app_settings
         self.words = self.word_manager.get_all_words()
         self.current_index = 0
         self.show_english = True
@@ -360,11 +507,13 @@ class StudyPage(QWidget):
         # 控制栏
         control_layout = QHBoxLayout()
 
+        self.mode_label = QLabel("学习模式:")
+
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["英→中", "中→英", "混合模式"])
         self.mode_combo.currentTextChanged.connect(self.change_mode)
 
-        control_layout.addWidget(QLabel("学习模式:"))
+        control_layout.addWidget(self.mode_label)
         control_layout.addWidget(self.mode_combo)
         control_layout.addStretch()
 
@@ -372,7 +521,7 @@ class StudyPage(QWidget):
         self.word_frame = QFrame()
         self.word_frame.setStyleSheet("""
             QFrame {
-                background-color: white;
+                background-color: #E0FFFF;
                 border: 2px solid #ddd;
                 border-radius: 10px;
                 margin: 20px;
@@ -382,14 +531,10 @@ class StudyPage(QWidget):
 
         self.word_label = QLabel("点击显示答案")
         self.word_label.setAlignment(Qt.AlignCenter)
-        self.word_label.setFont(QFont("Arial", 24, QFont.Bold))
-        self.word_label.setStyleSheet("color: #333; padding: 40px;")
         self.word_label.mousePressEvent = self.toggle_display
 
         self.meaning_label = QLabel("")
         self.meaning_label.setAlignment(Qt.AlignCenter)
-        self.meaning_label.setFont(QFont("Microsoft YaHei", 18))
-        self.meaning_label.setStyleSheet("color: #666; padding: 20px;")
         self.meaning_label.setWordWrap(True)
         self.meaning_label.hide()
 
@@ -432,6 +577,21 @@ class StudyPage(QWidget):
             self.show_word(0)
         else:
             self.word_label.setText("单词库为空")
+
+        # 初始应用字体
+        self.update_fonts(self.app_settings)
+
+    def update_fonts(self, app_settings):
+        """更新字体大小"""
+        # 提示文字使用nav_font_size
+        self.mode_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.progress_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+
+        # 详情区域使用detail_font_size
+        self.word_label.setStyleSheet(
+            f"font-size: {app_settings.detail_font_size + 8}px; font-weight: bold; padding: 40px;")
+        self.meaning_label.setStyleSheet(
+            f"font-size: {app_settings.detail_font_size + 8}px; color: black; padding: 20px;")
 
     def keyPressEvent(self, event):
         """键盘事件处理"""
@@ -519,9 +679,10 @@ class StudyPage(QWidget):
 
 
 class AddWordPage(QWidget):
-    def __init__(self, word_manager):
+    def __init__(self, word_manager, app_settings):
         super().__init__()
         self.word_manager = word_manager
+        self.app_settings = app_settings
         self.init_ui()
 
     def init_ui(self):
@@ -529,7 +690,8 @@ class AddWordPage(QWidget):
 
         # 单个单词添加
         single_layout = QVBoxLayout()
-        single_layout.addWidget(QLabel("添加单个单词:"))
+        self.single_label = QLabel("添加单个单词:")
+        single_layout.addWidget(self.single_label)
 
         input_layout = QHBoxLayout()
         self.english_input = QLineEdit()
@@ -548,7 +710,8 @@ class AddWordPage(QWidget):
 
         # 批量添加
         batch_layout = QVBoxLayout()
-        batch_layout.addWidget(QLabel("批量添加 (每行格式: 英文:中文):"))
+        self.batch_label = QLabel("批量添加 (每行格式: 英文:中文):")
+        batch_layout.addWidget(self.batch_label)
 
         self.batch_input = QTextEdit()
         self.batch_input.setPlaceholderText("输入多个单词，每行一个\n格式: apple:苹果\nbanana:香蕉\ncomputer:电脑")
@@ -585,6 +748,15 @@ class AddWordPage(QWidget):
         layout.addLayout(file_layout)
 
         self.setLayout(layout)
+
+        # 初始应用字体
+        self.update_fonts(self.app_settings)
+
+    def update_fonts(self, app_settings):
+        """更新字体大小"""
+        # 提示文字使用nav_font_size
+        self.single_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.batch_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
 
     def add_single_word(self):
         """添加单个单词"""
@@ -653,61 +825,92 @@ class AddWordPage(QWidget):
 
 
 class SettingsPage(QWidget):
-    def __init__(self, tts_manager):
+    def __init__(self, tts_manager, app_settings, main_window):
         super().__init__()
         self.tts_manager = tts_manager
+        self.app_settings = app_settings
+        self.main_window = main_window
         self.init_ui()
 
     def init_ui(self):
         layout = QVBoxLayout()
 
-        # 标题
-        title = QLabel("语音设置")
-        title.setStyleSheet("font-size: 24px; font-weight: bold; color: #333; margin: 10px;")
-        title.setAlignment(Qt.AlignCenter)
-        layout.addWidget(title)
+        # 标题 - 使用nav_font_size
+        self.title = QLabel("设置")
+        self.title.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.title)
 
-        # 语速设置
-        rate_group = QGroupBox("语速设置")
-        rate_layout = QVBoxLayout()
+        # 字体设置 - 所有提示文字使用nav_font_size
+        font_group = QGroupBox("字体大小设置")
+        font_layout = QVBoxLayout()
 
-        rate_slider_layout = QHBoxLayout()
+        # 导航栏和按钮字体
+        nav_font_layout = QHBoxLayout()
+        self.nav_label = QLabel("导航栏和按钮字体:")
+        nav_font_layout.addWidget(self.nav_label)
+
+        self.nav_font_slider = QSlider(Qt.Horizontal)
+        self.nav_font_slider.setMinimum(15)
+        self.nav_font_slider.setMaximum(30)
+        self.nav_font_slider.setValue(self.app_settings.nav_font_size)
+        self.nav_font_slider.valueChanged.connect(self.on_nav_font_changed)
+        self.nav_font_label = QLabel(f"{self.app_settings.nav_font_size} px")
+        nav_font_layout.addWidget(self.nav_font_slider)
+        nav_font_layout.addWidget(self.nav_font_label)
+
+        # 列表和详情字体
+        detail_font_layout = QHBoxLayout()
+        self.detail_label = QLabel("列表和详情字体:")
+        detail_font_layout.addWidget(self.detail_label)
+
+        self.detail_font_slider = QSlider(Qt.Horizontal)
+        self.detail_font_slider.setMinimum(15)
+        self.detail_font_slider.setMaximum(30)
+        self.detail_font_slider.setValue(self.app_settings.detail_font_size)
+        self.detail_font_slider.valueChanged.connect(self.on_detail_font_changed)
+        self.detail_font_label = QLabel(f"{self.app_settings.detail_font_size} px")
+        detail_font_layout.addWidget(self.detail_font_slider)
+        detail_font_layout.addWidget(self.detail_font_label)
+
+        font_layout.addLayout(nav_font_layout)
+        font_layout.addLayout(detail_font_layout)
+        font_group.setLayout(font_layout)
+        layout.addWidget(font_group)
+
+        # 语音设置
+        tts_group = QGroupBox("语音设置")
+        tts_layout = QVBoxLayout()
+
+        rate_layout = QHBoxLayout()
+        self.rate_label = QLabel("语速:")
+        rate_layout.addWidget(self.rate_label)
+
         self.rate_slider = QSlider(Qt.Horizontal)
         self.rate_slider.setMinimum(50)
         self.rate_slider.setMaximum(300)
         self.rate_slider.setValue(self.tts_manager.rate)
         self.rate_slider.valueChanged.connect(self.on_rate_changed)
+        self.rate_value_label = QLabel(f"{self.tts_manager.rate} 字/分钟")
+        rate_layout.addWidget(self.rate_slider)
+        rate_layout.addWidget(self.rate_value_label)
 
-        self.rate_label = QLabel(f"{self.tts_manager.rate} 字/分钟")
-        self.rate_label.setMinimumWidth(100)
+        volume_layout = QHBoxLayout()
+        self.volume_label = QLabel("音量:")
+        volume_layout.addWidget(self.volume_label)
 
-        rate_slider_layout.addWidget(self.rate_slider)
-        rate_slider_layout.addWidget(self.rate_label)
-
-        rate_layout.addLayout(rate_slider_layout)
-        rate_group.setLayout(rate_layout)
-        layout.addWidget(rate_group)
-
-        # 音量设置
-        volume_group = QGroupBox("音量设置")
-        volume_layout = QVBoxLayout()
-
-        volume_slider_layout = QHBoxLayout()
         self.volume_slider = QSlider(Qt.Horizontal)
         self.volume_slider.setMinimum(0)
         self.volume_slider.setMaximum(100)
         self.volume_slider.setValue(int(self.tts_manager.volume * 100))
         self.volume_slider.valueChanged.connect(self.on_volume_changed)
+        self.volume_value_label = QLabel(f"{int(self.tts_manager.volume * 100)}%")
+        volume_layout.addWidget(self.volume_slider)
+        volume_layout.addWidget(self.volume_value_label)
 
-        self.volume_label = QLabel(f"{int(self.tts_manager.volume * 100)}%")
-        self.volume_label.setMinimumWidth(100)
-
-        volume_slider_layout.addWidget(self.volume_slider)
-        volume_slider_layout.addWidget(self.volume_label)
-
-        volume_layout.addLayout(volume_slider_layout)
-        volume_group.setLayout(volume_layout)
-        layout.addWidget(volume_group)
+        tts_layout.addLayout(rate_layout)
+        tts_layout.addLayout(volume_layout)
+        tts_group.setLayout(tts_layout)
+        layout.addWidget(tts_group)
 
         # 语音选择
         voice_group = QGroupBox("语音选择")
@@ -738,16 +941,60 @@ class SettingsPage(QWidget):
 
         self.setLayout(layout)
 
+        # 初始应用字体
+        self.update_fonts(self.app_settings)
+
+    def update_fonts(self, app_settings):
+        """更新字体大小"""
+        # 标题使用nav_font_size（加粗）
+        self.title.setStyleSheet(f"font-size: {app_settings.nav_font_size + 4}px; font-weight: bold; margin: 10px;")
+
+        # 所有提示文字使用nav_font_size
+        self.nav_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.nav_font_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.detail_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.detail_font_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.rate_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.rate_value_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.volume_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+        self.volume_value_label.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
+
+        # 设置 QGroupBox 标题字体
+        font_group_style = f"QGroupBox {{ font-size: {app_settings.nav_font_size}px; font-weight: bold; }}"
+        # 获取所有 QGroupBox 并设置样式
+        for group_box in self.findChildren(QGroupBox):
+            group_box.setStyleSheet(font_group_style)
+
+    def on_nav_font_changed(self, value):
+        """导航栏字体改变"""
+        self.app_settings.nav_font_size = value
+        self.nav_font_label.setText(f"{value} px")
+        self.app_settings.apply_theme()
+        # 手动更新所有页面的字体
+        self.app_settings.update_all_fonts(self.main_window)
+        # 保存设置
+        self.app_settings.save_settings()
+
+    def on_detail_font_changed(self, value):
+        """详情字体改变"""
+        self.app_settings.detail_font_size = value
+        self.detail_font_label.setText(f"{value} px")
+        self.app_settings.apply_theme()
+        # 手动更新所有页面的字体
+        self.app_settings.update_all_fonts(self.main_window)
+        # 保存设置
+        self.app_settings.save_settings()
+
     def on_rate_changed(self, value):
         """语速改变"""
         self.tts_manager.set_rate(value)
-        self.rate_label.setText(f"{value} 字/分钟")
+        self.rate_value_label.setText(f"{value} 字/分钟")
 
     def on_volume_changed(self, value):
         """音量改变"""
         volume = value / 100.0
         self.tts_manager.set_volume(volume)
-        self.volume_label.setText(f"{value}%")
+        self.volume_value_label.setText(f"{value}%")
 
     def on_voice_changed(self, index):
         """语音改变"""
@@ -760,24 +1007,23 @@ class SettingsPage(QWidget):
 
 
 class HelpPage(QWidget):
-    def __init__(self):
+    def __init__(self, app_settings):
         super().__init__()
+        self.app_settings = app_settings
         self.init_ui()
 
     def init_ui(self):
         layout = QVBoxLayout()
 
-        # 标题
-        title = QLabel("单词管理器 - 使用帮助")
-        title.setStyleSheet("font-size: 24px; font-weight: bold; color: #333; margin: 10px;")
-        title.setAlignment(Qt.AlignCenter)
-        layout.addWidget(title)
+        # 标题 - 使用nav_font_size
+        self.title = QLabel("单词管理器 - 使用帮助")
+        self.title.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.title)
 
-        # 帮助内容 - 使用QTextBrowser支持链接点击
-        help_text = QTextBrowser()
-        help_text.setOpenExternalLinks(True)  # 允许打开外部链接
-        help_text.setFont(QFont("Microsoft YaHei", 12))  # 增大字体
-        help_text.setHtml("""
+        # 帮助内容 - 使用nav_font_size
+        self.help_text = QTextBrowser()
+        self.help_text.setOpenExternalLinks(True)
+        self.help_text.setHtml("""
         <h2>功能说明</h2>
         <h3>查询</h3>
         <ul>
@@ -797,13 +1043,7 @@ class HelpPage(QWidget):
         <ul>
             <li>三种学习模式：英→中、中→英、混合模式</li>
             <li>点击单词卡片显示/隐藏答案</li>
-            <li>使用按钮或快捷键切换单词：</li>
-            <ul>
-                <li>左箭头：上一个单词</li>
-                <li>右箭头：下一个单词</li>
-                <li>回车键：随机单词</li>
-                <li>Ctrl键：朗读单词</li>
-            </ul>
+            <li>使用按钮或快捷键切换单词</li>
         </ul>
 
         <h3>添加</h3>
@@ -815,28 +1055,38 @@ class HelpPage(QWidget):
 
         <h3>设置</h3>
         <ul>
-            <li>调整语音语速：50-300字/分钟</li>
-            <li>调整音量大小：0-100%</li>
-            <li>选择不同的语音引擎</li>
-            <li>测试语音效果</li>
+            <li>字体大小：分别设置导航栏/按钮字体和列表/详情字体</li>
+            <li>语音设置：调整语速和音量</li>
         </ul>
 
         <h2>版权说明</h2>
         <p>单词管理器 - 开源版</p>
-        <p>版本: 1.0</p>
+        <p>版本: 1.1</p>
         <p>开发者: 阿辉</p>
         <p>© 2025 <a href="https://gitee.com/ahui-git/word_manager">ahui</a> 版权所有</p>
         """)
 
-        layout.addWidget(help_text)
+        layout.addWidget(self.help_text)
         self.setLayout(layout)
+
+        # 初始应用字体
+        self.update_fonts(self.app_settings)
+
+    def update_fonts(self, app_settings):
+        """更新字体大小"""
+        # 标题使用nav_font_size（加粗）
+        self.title.setStyleSheet(f"font-size: {app_settings.nav_font_size + 4}px; font-weight: bold; margin: 10px;")
+
+        # 帮助内容使用nav_font_size
+        self.help_text.setStyleSheet(f"font-size: {app_settings.nav_font_size}px;")
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.app_settings = AppSettings()
         self.word_manager = WordManager()
-        self.tts_manager = TTSManager()
+        self.tts_manager = TTSManager(self.app_settings)
         self.setWindowTitle("单词管理器 - 开源版")
         self.setGeometry(100, 100, 900, 650)
 
@@ -847,6 +1097,25 @@ class MainWindow(QMainWindow):
             pass  # 如果图标文件不存在，忽略错误
 
         self.init_ui()
+
+        # 在初始化完成后居中窗口
+        self.center_window()
+
+    def center_window(self):
+        """将窗口居中显示在屏幕上"""
+        # 获取屏幕的几何信息
+        screen = QApplication.primaryScreen()
+        screen_geometry = screen.availableGeometry()
+
+        # 获取窗口的几何信息
+        window_geometry = self.frameGeometry()
+
+        # 计算居中的位置
+        x = (screen_geometry.width() - window_geometry.width()) // 2
+        y = (screen_geometry.height() - window_geometry.height()) // 2
+
+        # 移动窗口到屏幕中心
+        self.move(x, y)
 
     def init_ui(self):
         # 创建中央部件
@@ -861,7 +1130,7 @@ class MainWindow(QMainWindow):
         nav_layout.setSpacing(0)
         nav_layout.setContentsMargins(0, 0, 0, 0)
 
-        # 导航按钮 - 按要求的顺序
+        # 导航按钮
         self.btn_search = QPushButton("查询")
         self.btn_list = QPushButton("列表")
         self.btn_study = QPushButton("学习")
@@ -874,22 +1143,21 @@ class MainWindow(QMainWindow):
                        self.btn_add, self.btn_settings, self.btn_help]
         for btn in nav_buttons:
             btn.setCheckable(True)
-            btn.setMinimumHeight(35)  # 减小高度
-            btn.setFont(QFont("Arial", 10))
+            btn.setMinimumHeight(35)
             btn.setStyleSheet("""
                 QPushButton {
-                    background-color: #f0f0f0;
+                    background-color: #F0F8FF;
                     border: none;
                     padding: 5px 15px;
                     text-align: center;
                     border-right: 1px solid #ddd;
                 }
                 QPushButton:hover {
-                    background-color: #e0e0e0;
+                    background-color: #E6E6FA;
                 }
                 QPushButton:checked {
-                    background-color: #4CAF50;
-                    color: white;
+                    background-color: #E6E6FA;
+                    color: black;
                 }
             """)
 
@@ -902,12 +1170,12 @@ class MainWindow(QMainWindow):
         self.stacked_widget = QStackedWidget()
 
         # 创建各个页面
-        self.search_page = SearchPage(self.word_manager, self.tts_manager)
-        self.list_page = ListPage(self.word_manager, self.tts_manager)
-        self.study_page = StudyPage(self.word_manager, self.tts_manager)
-        self.add_page = AddWordPage(self.word_manager)
-        self.settings_page = SettingsPage(self.tts_manager)
-        self.help_page = HelpPage()
+        self.search_page = SearchPage(self.word_manager, self.tts_manager, self.app_settings)
+        self.list_page = ListPage(self.word_manager, self.tts_manager, self.app_settings)
+        self.study_page = StudyPage(self.word_manager, self.tts_manager, self.app_settings)
+        self.add_page = AddWordPage(self.word_manager, self.app_settings)
+        self.settings_page = SettingsPage(self.tts_manager, self.app_settings, self)
+        self.help_page = HelpPage(self.app_settings)
 
         # 添加页面到堆栈
         self.stacked_widget.addWidget(self.search_page)
@@ -934,6 +1202,9 @@ class MainWindow(QMainWindow):
         # 默认选中第一个页面
         self.btn_search.setChecked(True)
         self.stacked_widget.setCurrentIndex(0)
+
+        # 应用初始主题
+        self.app_settings.apply_theme()
 
     def switch_page(self, index):
         """切换页面"""
