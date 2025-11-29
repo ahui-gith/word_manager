@@ -1,0 +1,5 @@
+apple:苹果
+banana:香蕉
+computer:电脑
+hello:你好
+install:安装
